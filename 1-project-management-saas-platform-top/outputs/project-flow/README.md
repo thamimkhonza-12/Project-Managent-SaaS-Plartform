@@ -1,5 +1,7 @@
 # Orbit — project management workspace
 
+Live app: https://project-management-saas-platform.onrender.com/
+
 A full-stack project and team workspace built with React, Vite, Express and PostgreSQL. It includes real account registration and login, secure cookie sessions, workspace role checks, projects, tasks, a drag-and-drop Kanban board, team views, activity history, notifications and an invitation-token flow.
 
 ## Run locally
@@ -23,6 +25,10 @@ The development Vite server proxies `/api` to Express on port 4000. PostgreSQL d
 4. Back up the `orbit-db` volume. Keep the JWT secret stable across restarts. Apply database migrations before serving traffic when changing the schema.
 
 For a managed platform, deploy PostgreSQL and the API as separate services, then deploy the client container. Set `DATABASE_URL`, `JWT_SECRET`, `CLIENT_ORIGIN`, `COOKIE_SECURE=true`, `NODE_ENV=production`, and `PORT` on the API. Configure the web reverse proxy to forward `/api/*` to the API service on port 4000. Set PostgreSQL SSL requirements using `DATABASE_SSL=true` if required by your host.
+
+## Live app
+
+[Open Orbit](https://project-management-saas-platform.onrender.com/)
 
 ## GitHub
 
