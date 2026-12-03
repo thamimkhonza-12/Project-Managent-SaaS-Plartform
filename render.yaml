@@ -3,7 +3,7 @@ services:
     name: project-management-saas-platform
     runtime: docker
     plan: free
-    rootDir: outputs/project-flow
+    rootDir: 1-project-management-saas-platform-top/outputs/project-flow
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:
