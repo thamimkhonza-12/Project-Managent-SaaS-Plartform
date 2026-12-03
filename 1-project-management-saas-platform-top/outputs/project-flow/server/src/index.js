@@ -1,9 +1,11 @@
 import 'dotenv/config';
-import express from 'express'; import cors from 'cors'; import helmet from 'helmet'; import cookieParser from 'cookie-parser'; import rateLimit from 'express-rate-limit'; import bcrypt from 'bcryptjs'; import jwt from 'jsonwebtoken'; import { randomBytes,createHash } from 'node:crypto'; import { z } from 'zod';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express'; import helmet from 'helmet'; import cookieParser from 'cookie-parser'; import rateLimit from 'express-rate-limit'; import bcrypt from 'bcryptjs'; import jwt from 'jsonwebtoken'; import { randomBytes,createHash } from 'node:crypto'; import { z } from 'zod';
 import {pool,query} from './db.js'; import {requireAuth,workspaceContext,allowRoles,cookieOptions,signSession} from './auth.js';
 if(!process.env.JWT_SECRET) throw new Error('JWT_SECRET is required');
 const app=express(), port=process.env.PORT||4000;
-app.set('trust proxy',1); app.use(helmet()); app.use(cors({origin:process.env.CLIENT_ORIGIN||'http://localhost:5173',credentials:true})); app.use(express.json({limit:'1mb'})); app.use(cookieParser());
+app.set('trust proxy',1); app.use(helmet()); app.use(express.json({limit:'1mb'})); app.use(cookieParser());
 app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false}));
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 const schema=(shape)=>z.object(shape);
@@ -37,6 +39,9 @@ app.delete('/api/tasks/:id',allowRoles('owner','admin','member'),wrap(async(req,
 app.post('/api/team/invitations',allowRoles('owner','admin'),wrap(async(req,res)=>{const d=schema({email:z.string().email(),role:z.enum(['admin','member','viewer'])}).parse(req.body);const token=randomBytes(32).toString('hex'),hash=createHash('sha256').update(token).digest('hex'),expires=new Date(Date.now()+7*864e5);await query('INSERT INTO invitations(workspace_id,email,role,token_hash,invited_by,expires_at) VALUES($1,lower($2),$3,$4,$5,$6)',[req.workspace.workspace_id,d.email,d.role,hash,req.user.id,expires]);res.status(201).json({invitationToken:token,expiresAt:expires.toISOString(),note:'Share this one-time token securely with the invited teammate.'})}));
 app.post('/api/team/accept',requireAuth,wrap(async(req,res)=>{const d=schema({token:z.string().min(20)}).parse(req.body),hash=createHash('sha256').update(d.token).digest('hex');const c=await pool.connect();try{await c.query('BEGIN');const invite=(await c.query('SELECT * FROM invitations WHERE token_hash=$1 AND accepted_at IS NULL AND expires_at>now() FOR UPDATE',[hash])).rows[0];if(!invite||invite.email!==req.user.email){await c.query('ROLLBACK');return res.status(400).json({error:'Invitation is invalid, expired, or belongs to another email.'})}await c.query('INSERT INTO memberships(workspace_id,user_id,role) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[invite.workspace_id,req.user.id,invite.role]);await c.query('UPDATE invitations SET accepted_at=now() WHERE id=$1',[invite.id]);await c.query('COMMIT');res.json({accepted:true})}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}));
 app.patch('/api/notifications/:id/read',wrap(async(req,res)=>{const r=await query('UPDATE notifications SET read_at=now() WHERE id=$1 AND user_id=$2 RETURNING *',[req.params.id,req.user.id]);if(!r.rows[0])return res.status(404).json({error:'Notification not found.'});res.json(r.rows[0])}));
+const clientDist=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../client/dist');
+app.use(express.static(clientDist));
+app.get('*',(req,res,next)=>req.path.startsWith('/api/')?next():res.sendFile(path.join(clientDist,'index.html')));
 app.use((err,_req,res,_next)=>{if(err instanceof z.ZodError)return res.status(400).json({error:err.issues.map(x=>x.message).join(' ')});console.error(err);res.status(500).json({error:'Something went wrong.'})});
 app.listen(port,()=>console.log('Orbit API listening on '+port));
 process.on('SIGTERM',async()=>{await pool.end();process.exit(0)});
